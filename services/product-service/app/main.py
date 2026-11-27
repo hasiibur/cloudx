@@ -1,4 +1,4 @@
-# py -m uvicorn app.main:app --reload --app-dir services/product-service
+# py -m uvicorn app.main:app --reload --app-dir services/product-service --port 8000
 
 from fastapi import FastAPI, HTTPException, status, Depends
 from pydantic import BaseModel, Field
