@@ -26,7 +26,6 @@ class Product(BaseModel):
     name: str = Field(min_length=1)
     description: str
     price: float = Field(ge=0)
-    stock: int = Field(ge=0)
 
 @app.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(product: Product, db: Session = Depends(get_db)):
@@ -42,8 +41,7 @@ def create_product(product: Product, db: Session = Depends(get_db)):
         "product": {
             "name": db_product.name,
             "description": db_product.description,
-            "price": db_product.price,
-            "stock": db_product.stock
+            "price": db_product.price
         }
     }
 
@@ -57,8 +55,7 @@ def get_all_products(db: Session = Depends(get_db)):
                 "id": product.id,
                 "name": product.name,
                 "description": product.description,
-                "price": product.price,
-                "stock": product.stock
+                "price": product.price
             }
             for product in products
         ]
@@ -81,8 +78,7 @@ def get_product(product_id: str, db: Session = Depends(get_db)):
         "product": {
             "name": product.name,
             "description": product.description,
-            "price": product.price,
-            "stock": product.stock
+            "price": product.price
         }
     }
 
@@ -105,7 +101,6 @@ def update_product(
     db_product.name = product.name
     db_product.description = product.description
     db_product.price = product.price
-    db_product.stock = product.stock
 
     db.commit()
     db.refresh(db_product)

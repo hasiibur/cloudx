@@ -9,6 +9,7 @@ from app.database import engine, Base, SessionLocal
 from app import models
 
 PRODUCT_SERVICE_URL = "http://127.0.0.1:8000"
+INVENTORY_SERVICE_URL = "http://127.0.0.1:8002"
 
 app = FastAPI(
     title="Order Service",
@@ -61,6 +62,63 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
     product_data = response.json()
     product_price = product_data["product"]["price"]
 
+    try:
+        inventory_response = httpx.get(
+            f"{INVENTORY_SERVICE_URL}/inventory/{order.product_id}",
+            timeout=5.0
+        )
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to connect to Inventory Service"
+        )
+
+    if inventory_response.status_code == 404:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Inventory not found"
+        )
+
+    if inventory_response.status_code != 200:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Inventory Service unavailable"
+        )
+
+    available_stock = inventory_response.json()["stock"]
+
+    if available_stock < order.quantity:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Insufficient stock"
+        )
+
+    try:
+        deduct_response = httpx.put(
+            f"{INVENTORY_SERVICE_URL}/inventory/{order.product_id}/deduct",
+            params={"quantity": order.quantity},
+            timeout=5.0
+        )
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to connect to Inventory Service"
+        )
+
+    if deduct_response.status_code == 400:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=deduct_response.json().get(
+                "detail", "Insufficient stock"
+            )
+        )
+
+    if deduct_response.status_code != 200:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to deduct inventory stock"
+        )
+
     total_price = product_price * order.quantity
 
     db_order = models.Order(
@@ -69,9 +127,37 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
         total_price=total_price
     )
 
-    db.add(db_order)
-    db.commit()
-    db.refresh(db_order)
+    try:
+        db.add(db_order)
+        db.commit()
+        db.refresh(db_order)
+
+    except Exception:
+        db.rollback()
+
+        try:
+            restore_response = httpx.put(
+                f"{INVENTORY_SERVICE_URL}/inventory/{order.product_id}/restore",
+                params={"quantity": order.quantity},
+                timeout=5.0
+            )
+
+            if restore_response.status_code != 200:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Order creation failed and stock restoration failed"
+                )
+
+        except httpx.RequestError:
+            raise HTTPException(
+                status_code=502,
+                detail="Order creation failed and stock restoration could not be completed"
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Order creation failed. Stock has been restored."
+        )
 
     return {
         "message": "Order created successfully",
