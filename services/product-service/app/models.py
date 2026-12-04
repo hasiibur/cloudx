@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Float
+from sqlalchemy import Column, String, Float, Boolean
 from app.database import Base
 
 
@@ -10,3 +10,4 @@ class Product(Base):
     name = Column(String, nullable=False)
     description = Column(String, nullable=False)
     price = Column(Float, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)

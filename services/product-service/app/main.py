@@ -1,7 +1,7 @@
 # py -m uvicorn app.main:app --reload --app-dir services/product-service --port 8000
 
 from fastapi import FastAPI, HTTPException, status, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.database import engine, Base, SessionLocal
@@ -24,16 +24,31 @@ def get_db():
 
 class Product(BaseModel):
     name: str = Field(min_length=1)
-    description: str
-    price: float = Field(ge=0)
+    description: str = Field(min_length=1)
+    price: float = Field(ge=0, allow_inf_nan=False)
+
+    @field_validator("name", "description", mode="before")
+    @classmethod
+    def strip_whitespace(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
 @app.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(product: Product, db: Session = Depends(get_db)):
     db_product = models.Product(**product.model_dump())
 
-    db.add(db_product)
-    db.commit()
-    db.refresh(db_product)
+    try:
+        db.add(db_product)
+        db.commit()
+        db.refresh(db_product)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create product"
+        )
 
     return {
         "id": db_product.id,
@@ -41,13 +56,16 @@ def create_product(product: Product, db: Session = Depends(get_db)):
         "product": {
             "name": db_product.name,
             "description": db_product.description,
-            "price": db_product.price
+            "price": db_product.price,
+            "is_active": db_product.is_active
         }
     }
 
 @app.get("/products")
 def get_all_products(db: Session = Depends(get_db)):
-    products = db.query(models.Product).all()
+    products = db.query(models.Product).filter(
+        models.Product.is_active == True
+    ).all()
 
     return {
         "products": [
@@ -55,7 +73,8 @@ def get_all_products(db: Session = Depends(get_db)):
                 "id": product.id,
                 "name": product.name,
                 "description": product.description,
-                "price": product.price
+                "price": product.price,
+                "is_active": product.is_active
             }
             for product in products
         ]
@@ -67,10 +86,10 @@ def get_product(product_id: str, db: Session = Depends(get_db)):
         models.Product.id == product_id
     ).first()
 
-    if not product:
+    if not product or not product.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Product not found"
+            detail="Product not found or inactive"
         )
 
     return {
@@ -92,18 +111,26 @@ def update_product(
         models.Product.id == product_id
     ).first()
 
-    if not db_product:
+    if not db_product or not db_product.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Product not found"
+            detail="Product not found or inactive"
         )
 
     db_product.name = product.name
     db_product.description = product.description
     db_product.price = product.price
 
-    db.commit()
-    db.refresh(db_product)
+    try:
+        db.commit()
+        db.refresh(db_product)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update product"
+        )
 
     return {
         "message": "Product updated successfully",
@@ -125,11 +152,25 @@ def delete_product(
             detail="Product not found"
         )
 
-    db.delete(db_product)
-    db.commit()
+    if not db_product.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Product is already deactivated"
+        )
+
+    try:
+        db_product.is_active = False
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to deactivate product"
+        )
 
     return {
-        "message": "Product deleted successfully",
+        "message": "Product deactivated successfully",
         "id": product_id
     }
 

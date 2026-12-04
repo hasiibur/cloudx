@@ -1,5 +1,6 @@
 # py -m uvicorn app.main:app --reload --app-dir services/inventory-service --port 8002
 
+import os
 import httpx
 from fastapi import FastAPI, HTTPException, status, Depends, Query
 from sqlalchemy.orm import Session
@@ -8,7 +9,10 @@ from sqlalchemy import update
 from app.database import engine, Base, SessionLocal
 from app import models
 
-PRODUCT_SERVICE_URL = "http://127.0.0.1:8000"
+PRODUCT_SERVICE_URL = os.getenv(
+    "PRODUCT_SERVICE_URL",
+    "http://127.0.0.1:8000"
+)
 
 app = FastAPI(
     title="Inventory Service",
@@ -69,9 +73,17 @@ def create_inventory(
         stock=stock
     )
 
-    db.add(db_inventory)
-    db.commit()
-    db.refresh(db_inventory)
+    try:
+        db.add(db_inventory)
+        db.commit()
+        db.refresh(db_inventory)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create inventory"
+        )
 
     return {
         "message": "Inventory created successfully",
@@ -136,8 +148,15 @@ def update_inventory(
 
     inventory.stock = stock
 
-    db.commit()
-    db.refresh(inventory)
+    try:
+        db.commit()
+        db.refresh(inventory)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update inventory"
+        )
 
     return {
         "message": "Inventory updated successfully",
@@ -160,8 +179,15 @@ def delete_inventory(
             detail="Inventory not found"
         )
 
-    db.delete(inventory)
-    db.commit()
+    try:
+        db.delete(inventory)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete inventory"
+        )
 
     return {
         "message": "Inventory deleted successfully",
@@ -174,18 +200,22 @@ def deduct_stock(
     quantity: int = Query(gt=0),
     db: Session = Depends(get_db)
 ):
-    result = db.execute(
+    try:
+        result = db.execute(
         update(models.Inventory)
-        .where(
-            models.Inventory.product_id == product_id,
-            models.Inventory.stock >= quantity
+            .where(
+                models.Inventory.product_id == product_id,
+                models.Inventory.stock >= quantity
+            )
+            .values(stock=models.Inventory.stock - quantity)
         )
-        .values(
-            stock=models.Inventory.stock - quantity
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to deduct stock"
         )
-    )
-
-    db.commit()
 
     if result.rowcount == 0:
         inventory = db.query(models.Inventory).filter(
@@ -229,10 +259,16 @@ def restore_stock(
             detail="Inventory not found"
         )
 
-    inventory.stock += quantity
-
-    db.commit()
-    db.refresh(inventory)
+    try:
+        inventory.stock += quantity
+        db.commit()
+        db.refresh(inventory)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to restore stock"
+        )
 
     return {
         "message": "Stock restored successfully",
