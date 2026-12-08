@@ -2,11 +2,12 @@
 
 import os
 import httpx
+
+from uuid import UUID
 from fastapi import FastAPI, HTTPException, status, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from enum import Enum
-from uuid import UUID
 
 from app.database import engine, Base, SessionLocal
 from app import models
@@ -40,8 +41,6 @@ class OrderCreate(BaseModel):
     product_id: UUID
     quantity: int = Field(gt=0)
 
-from enum import Enum
-
 class OrderStatus(str, Enum):
     pending = "pending"
     confirmed = "confirmed"
@@ -51,7 +50,10 @@ class OrderUpdate(BaseModel):
     status: OrderStatus
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
-def create_order(order: OrderCreate, db: Session = Depends(get_db)):
+def create_order(
+    order: OrderCreate,
+    db: Session = Depends(get_db)
+):
     try:
         response = httpx.get(
             f"{PRODUCT_SERVICE_URL}/products/{order.product_id}",
@@ -108,7 +110,7 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
         )
 
     try:
-        available_stock = inventory_response.json()["stock"]
+        available_stock = inventory_response.json()["inventory"]["stock"]
     except (ValueError, KeyError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -159,10 +161,8 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
         db.add(db_order)
         db.commit()
         db.refresh(db_order)
-
-    except Exception as error:
+    except Exception:
         db.rollback()
-
         try:
             restore_response = httpx.put(
                 f"{INVENTORY_SERVICE_URL}/inventory/{order.product_id}/restore",
@@ -172,25 +172,23 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
 
             if restore_response.status_code != 200:
                 raise HTTPException(
-                    status_code=502,
+                    status_code=status.HTTP_502_BAD_GATEWAY,
                     detail="Order creation failed and stock restoration failed"
                 )
-
         except httpx.RequestError:
             raise HTTPException(
-                status_code=502,
+                status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Order creation failed and stock restoration could not be completed"
             )
-
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Order creation failed. Stock has been restored."
         )
 
     return {
+        "id": db_order.id,
         "message": "Order created successfully",
         "order": {
-            "id": db_order.id,
             "product_id": db_order.product_id,
             "quantity": db_order.quantity,
             "total_price": db_order.total_price,
@@ -199,7 +197,9 @@ def create_order(order: OrderCreate, db: Session = Depends(get_db)):
     }
 
 @app.get("/orders")
-def get_all_orders(db: Session = Depends(get_db)):
+def get_all_orders(
+    db: Session = Depends(get_db)
+):
     try:
         orders = db.query(models.Order).all()
     except Exception:
@@ -222,7 +222,10 @@ def get_all_orders(db: Session = Depends(get_db)):
     }
 
 @app.get("/orders/{order_id}")
-def get_order(order_id: str, db: Session = Depends(get_db)):
+def get_order(
+    order_id: str,
+    db: Session = Depends(get_db)
+):
     try:
         order = db.query(models.Order).filter(
             models.Order.id == order_id
@@ -241,10 +244,12 @@ def get_order(order_id: str, db: Session = Depends(get_db)):
 
     return {
         "id": order.id,
-        "product_id": order.product_id,
-        "quantity": order.quantity,
-        "total_price": order.total_price,
-        "status": order.status
+        "order": {
+            "product_id": order.product_id,
+            "quantity": order.quantity,
+            "total_price": order.total_price,
+            "status": order.status
+        }
     }
 
 @app.put("/orders/{order_id}")
@@ -317,16 +322,22 @@ def update_order(
             )
         except httpx.RequestError:
             raise HTTPException(
-                status_code=502,
+                status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Unable to connect to Inventory Service"
             )
 
         if inventory_response.status_code != 200:
-            raise HTTPException(
-                status_code=inventory_response.status_code,
-                detail=inventory_response.json().get(
-                    "detail", "Failed to deduct inventory"
+            if inventory_response.status_code == 400:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=inventory_response.json().get(
+                        "detail", "Insufficient stock"
+                    )
                 )
+
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to deduct inventory"
             )
 
     elif quantity_difference < 0:
@@ -338,13 +349,13 @@ def update_order(
             )
         except httpx.RequestError:
             raise HTTPException(
-                status_code=502,
+                status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Unable to connect to Inventory Service"
             )
 
         if inventory_response.status_code != 200:
             raise HTTPException(
-                status_code=502,
+                status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Failed to restore inventory"
             )
 
@@ -354,7 +365,6 @@ def update_order(
         db_order.status = order.status
 
         db.commit()
-
     except Exception:
         db.rollback()
 
@@ -385,24 +395,22 @@ def update_order(
 
                 if compensation_response.status_code != 200:
                     raise HTTPException(
-                        status_code=502,
+                        status_code=status.HTTP_502_BAD_GATEWAY,
                         detail="Order update failed and inventory compensation failed"
                     )
-
             except httpx.RequestError:
                 raise HTTPException(
-                    status_code=502,
+                    status_code=status.HTTP_502_BAD_GATEWAY,
                     detail="Order update failed and inventory compensation could not be completed"
                 )
-
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Order update failed. Inventory has been restored."
         )
 
     return {
-        "message": "Order updated successfully",
-        "id": db_order.id
+        "id": db_order.id,
+        "message": "Order updated successfully"
     }
 
 @app.delete("/orders/{order_id}")
@@ -453,10 +461,8 @@ def delete_order(
     try:
         db.delete(db_order)
         db.commit()
-
     except Exception:
         db.rollback()
-
         try:
             compensation_response = httpx.put(
                 f"{INVENTORY_SERVICE_URL}/inventory/{db_order.product_id}/deduct",
@@ -466,24 +472,22 @@ def delete_order(
 
             if compensation_response.status_code != 200:
                 raise HTTPException(
-                    status_code=502,
+                    status_code=status.HTTP_502_BAD_GATEWAY,
                     detail="Order deletion failed and inventory compensation failed"
                 )
-
         except httpx.RequestError:
             raise HTTPException(
-                status_code=502,
+                status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Order deletion failed and inventory compensation could not be completed"
             )
-
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Order deletion failed. Inventory has been restored to its previous state."
         )
 
     return {
-        "message": "Order deleted successfully",
-        "id": order_id
+        "id": order_id,
+        "message": "Order deleted successfully"
     }
 
 @app.get("/")

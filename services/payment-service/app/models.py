@@ -1,7 +1,6 @@
 import uuid
 from sqlalchemy import Column, String, Float, DateTime, Index
 from sqlalchemy.sql import func
-
 from app.database import Base
 
 

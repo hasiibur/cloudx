@@ -35,14 +35,16 @@ class Product(BaseModel):
         return value
 
 @app.post("/products", status_code=status.HTTP_201_CREATED)
-def create_product(product: Product, db: Session = Depends(get_db)):
+def create_product(
+    product: Product,
+    db: Session = Depends(get_db)
+):
     db_product = models.Product(**product.model_dump())
 
     try:
         db.add(db_product)
         db.commit()
         db.refresh(db_product)
-
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -62,10 +64,18 @@ def create_product(product: Product, db: Session = Depends(get_db)):
     }
 
 @app.get("/products")
-def get_all_products(db: Session = Depends(get_db)):
-    products = db.query(models.Product).filter(
-        models.Product.is_active == True
-    ).all()
+def get_all_products(
+    db: Session = Depends(get_db)
+):
+    try:
+        products = db.query(models.Product).filter(
+            models.Product.is_active == True
+        ).all()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve products"
+        )
 
     return {
         "products": [
@@ -73,20 +83,29 @@ def get_all_products(db: Session = Depends(get_db)):
                 "id": product.id,
                 "name": product.name,
                 "description": product.description,
-                "price": product.price,
-                "is_active": product.is_active
+                "price": product.price
             }
             for product in products
         ]
     }
 
 @app.get("/products/{product_id}")
-def get_product(product_id: str, db: Session = Depends(get_db)):
-    product = db.query(models.Product).filter(
-        models.Product.id == product_id
-    ).first()
+def get_product(
+    product_id: str,
+    db: Session = Depends(get_db)
+):
+    try:
+        product = db.query(models.Product).filter(
+            models.Product.id == product_id,
+            models.Product.is_active == True
+        ).first()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve product"
+        )
 
-    if not product or not product.is_active:
+    if not product:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found or inactive"
@@ -97,7 +116,8 @@ def get_product(product_id: str, db: Session = Depends(get_db)):
         "product": {
             "name": product.name,
             "description": product.description,
-            "price": product.price
+            "price": product.price,
+            # "is_active": product.is_active
         }
     }
 
@@ -107,9 +127,15 @@ def update_product(
     product: Product,
     db: Session = Depends(get_db)
 ):
-    db_product = db.query(models.Product).filter(
-        models.Product.id == product_id
-    ).first()
+    try:
+        db_product = db.query(models.Product).filter(
+            models.Product.id == product_id
+        ).first()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve product"
+        )
 
     if not db_product or not db_product.is_active:
         raise HTTPException(
@@ -124,7 +150,6 @@ def update_product(
     try:
         db.commit()
         db.refresh(db_product)
-
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -133,8 +158,13 @@ def update_product(
         )
 
     return {
+        "id": db_product.id,
         "message": "Product updated successfully",
-        "id": db_product.id
+        "product": {
+            "name": db_product.name,
+            "description": db_product.description,
+            "price": db_product.price
+        }
     }
 
 @app.delete("/products/{product_id}")
@@ -142,9 +172,15 @@ def delete_product(
     product_id: str,
     db: Session = Depends(get_db)
 ):
-    db_product = db.query(models.Product).filter(
-        models.Product.id == product_id
-    ).first()
+    try:
+        db_product = db.query(models.Product).filter(
+            models.Product.id == product_id
+        ).first()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve product"
+        )
 
     if not db_product:
         raise HTTPException(
@@ -161,7 +197,6 @@ def delete_product(
     try:
         db_product.is_active = False
         db.commit()
-
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -170,8 +205,13 @@ def delete_product(
         )
 
     return {
+        "id": db_product.id,
         "message": "Product deactivated successfully",
-        "id": product_id
+        "product": {
+            "name": db_product.name,
+            "description": db_product.description,
+            "price": db_product.price
+        }
     }
 
 @app.get("/")
