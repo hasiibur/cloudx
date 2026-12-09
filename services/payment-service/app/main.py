@@ -1,4 +1,4 @@
-# py -m uvicorn app.main:app --reload --app-dir services/payment-service --port 8003
+# py -m uvicorn app.main:app --reload --app-dir services/payment-service --port 8004
 
 import os
 import httpx
@@ -15,7 +15,7 @@ from app import models
 
 ORDER_SERVICE_URL = os.getenv(
     "ORDER_SERVICE_URL",
-    "http://127.0.0.1:8001"
+    "http://127.0.0.1:8003"
 )
 
 Base.metadata.create_all(bind=engine)
@@ -74,7 +74,6 @@ def create_payment(
         order = order_data["order"]
 
         order_id = order_data["id"]
-        quantity = order["quantity"]
         amount = float(order["total_price"])
         order_status = order["status"]
     except (ValueError, KeyError, TypeError):
@@ -157,11 +156,7 @@ def create_payment(
 
     try:
         order_response = httpx.put(
-            f"{ORDER_SERVICE_URL}/orders/{order_id}",
-            json={
-                "quantity": quantity,
-                "status": "confirmed"
-            },
+            f"{ORDER_SERVICE_URL}/orders/{order_id}/confirm",
             timeout=5.0
         )
     except httpx.RequestError:
@@ -171,6 +166,14 @@ def create_payment(
         )
 
     if order_response.status_code != 200:
+        db_payment.status = PaymentStatus.failed.value
+
+        try:
+            db.commit()
+            db.refresh(db_payment)
+        except Exception:
+            db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Failed to confirm order after payment"
@@ -195,8 +198,7 @@ def create_payment(
             "order_id": db_payment.order_id,
             "amount": db_payment.amount,
             "status": db_payment.status
-        },
-        "order_status": "confirmed"
+        }
     }
 
 @app.get("/payments")
@@ -204,7 +206,7 @@ def get_all_payments(
     db: Session = Depends(get_db)
 ):
     try:
-        payments = db.query(models.Payment).all()
+        db_payments = db.query(models.Payment).all()
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -220,18 +222,18 @@ def get_all_payments(
                 "status": payment.status,
                 "created_at": payment.created_at
             }
-            for payment in payments
+            for payment in db_payments
         ]
     }
 
 @app.get("/payments/{payment_id}")
 def get_payment(
-    payment_id: str,
+    payment_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
-        payment = db.query(models.Payment).filter(
-            models.Payment.id == payment_id
+        db_payment = db.query(models.Payment).filter(
+            models.Payment.id == str(payment_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -239,22 +241,24 @@ def get_payment(
             detail="Failed to retrieve payment"
         )
 
-    if not payment:
+    if not db_payment:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Payment not found"
         )
 
     return {
-        "id": payment.id,
+        "id": db_payment.id,
         "payment": {
-            "order_id": payment.order_id,
-            "amount": payment.amount,
-            "status": payment.status,
-            "created_at": payment.created_at
+            "order_id": db_payment.order_id,
+            "amount": db_payment.amount,
+            "status": db_payment.status,
+            "created_at": db_payment.created_at
         }
     }
 
 @app.get("/")
 def home():
-    return {"message": "Payment Service is running"}
+    return {
+        "message": "Payment Service is running!"
+    }

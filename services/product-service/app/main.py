@@ -1,5 +1,6 @@
-# py -m uvicorn app.main:app --reload --app-dir services/product-service --port 8000
+# py -m uvicorn app.main:app --reload --app-dir services/product-service --port 8001
 
+from uuid import UUID
 from fastapi import FastAPI, HTTPException, status, Depends
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -68,7 +69,7 @@ def get_all_products(
     db: Session = Depends(get_db)
 ):
     try:
-        products = db.query(models.Product).filter(
+        db_products = db.query(models.Product).filter(
             models.Product.is_active == True
         ).all()
     except Exception:
@@ -85,18 +86,18 @@ def get_all_products(
                 "description": product.description,
                 "price": product.price
             }
-            for product in products
+            for product in db_products
         ]
     }
 
 @app.get("/products/{product_id}")
 def get_product(
-    product_id: str,
+    product_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
-        product = db.query(models.Product).filter(
-            models.Product.id == product_id,
+        db_product = db.query(models.Product).filter(
+            models.Product.id == str(product_id),
             models.Product.is_active == True
         ).first()
     except Exception:
@@ -105,31 +106,31 @@ def get_product(
             detail="Failed to retrieve product"
         )
 
-    if not product:
+    if not db_product:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found or inactive"
         )
 
     return {
-        "id": product.id,
+        "id": db_product.id,
         "product": {
-            "name": product.name,
-            "description": product.description,
-            "price": product.price,
-            # "is_active": product.is_active
+            "name": db_product.name,
+            "description": db_product.description,
+            "price": db_product.price,
+            # "is_active": db_product.is_active
         }
     }
 
 @app.put("/products/{product_id}")
 def update_product(
-    product_id: str,
+    product_id: UUID,
     product: Product,
     db: Session = Depends(get_db)
 ):
     try:
         db_product = db.query(models.Product).filter(
-            models.Product.id == product_id
+            models.Product.id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -169,12 +170,12 @@ def update_product(
 
 @app.delete("/products/{product_id}")
 def delete_product(
-    product_id: str,
+    product_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
         db_product = db.query(models.Product).filter(
-            models.Product.id == product_id
+            models.Product.id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -197,6 +198,7 @@ def delete_product(
     try:
         db_product.is_active = False
         db.commit()
+        db.refresh(db_product)
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -208,12 +210,12 @@ def delete_product(
         "id": db_product.id,
         "message": "Product deactivated successfully",
         "product": {
-            "name": db_product.name,
-            "description": db_product.description,
-            "price": db_product.price
+            "is_active": db_product.is_active
         }
     }
 
 @app.get("/")
 def home():
-    return {"message": "Product Service is running!"}
+    return {
+        "message": "Product Service is running!"
+    }

@@ -15,7 +15,7 @@ from app import models
 
 PRODUCT_SERVICE_URL = os.getenv(
     "PRODUCT_SERVICE_URL",
-    "http://127.0.0.1:8000"
+    "http://127.0.0.1:8001"
 )
 
 app = FastAPI(
@@ -33,13 +33,16 @@ def get_db():
     finally:
         db.close()
 
-class Inventory(BaseModel):
+class InventoryCreate(BaseModel):
     product_id: UUID
+    stock: int = Field(ge=0)
+
+class InventoryUpdate(BaseModel):
     stock: int = Field(ge=0)
 
 @app.post("/inventory", status_code=status.HTTP_201_CREATED)
 def create_inventory(
-    inventory: Inventory,
+    inventory: InventoryCreate,
     db: Session = Depends(get_db)
 ):
     try:
@@ -117,7 +120,7 @@ def get_all_inventory(
     db: Session = Depends(get_db)
 ):
     try:
-        inventory_items = db.query(models.Inventory).all()
+        db_inventory_items = db.query(models.Inventory).all()
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -131,18 +134,18 @@ def get_all_inventory(
                 "product_id": item.product_id,
                 "stock": item.stock
             }
-            for item in inventory_items
+            for item in db_inventory_items
         ]
     }
 
 @app.get("/inventory/{product_id}")
 def get_inventory(
-    product_id: str,
+    product_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
-        inventory = db.query(models.Inventory).filter(
-            models.Inventory.product_id == product_id
+        db_inventory = db.query(models.Inventory).filter(
+            models.Inventory.product_id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -150,29 +153,29 @@ def get_inventory(
             detail="Failed to retrieve inventory"
         )
 
-    if not inventory:
+    if not db_inventory:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Inventory not found"
         )
 
     return {
-        "id": inventory.id,
+        "id": db_inventory.id,
         "inventory": {
-            "product_id": inventory.product_id,
-            "stock": inventory.stock
+            "product_id": db_inventory.product_id,
+            "stock": db_inventory.stock
         }
     }
 
 @app.put("/inventory/{product_id}")
 def update_inventory(
-    product_id: str,
-    stock: int = Query(ge=0),
+    product_id: UUID,
+    inventory: InventoryUpdate,
     db: Session = Depends(get_db)
 ):
     try:
-        inventory = db.query(models.Inventory).filter(
-            models.Inventory.product_id == product_id
+        db_inventory = db.query(models.Inventory).filter(
+            models.Inventory.product_id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -180,17 +183,17 @@ def update_inventory(
             detail="Failed to retrieve inventory"
         )
 
-    if not inventory:
+    if not db_inventory:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Inventory not found"
         )
 
-    inventory.stock = stock
+    db_inventory.stock = inventory.stock
 
     try:
         db.commit()
-        db.refresh(inventory)
+        db.refresh(db_inventory)
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -199,22 +202,22 @@ def update_inventory(
         )
 
     return {
-        "id": inventory.id,
+        "id": db_inventory.id,
         "message": "Inventory updated successfully",
         "inventory": {
-            "product_id": inventory.product_id,
-            "stock": inventory.stock
+            "product_id": db_inventory.product_id,
+            "stock": db_inventory.stock
         }
     }
 
 @app.delete("/inventory/{product_id}")
 def delete_inventory(
-    product_id: str,
+    product_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
-        inventory = db.query(models.Inventory).filter(
-            models.Inventory.product_id == product_id
+        db_inventory = db.query(models.Inventory).filter(
+            models.Inventory.product_id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -222,14 +225,14 @@ def delete_inventory(
             detail="Failed to retrieve inventory"
         )
 
-    if not inventory:
+    if not db_inventory:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Inventory not found"
         )
 
     try:
-        db.delete(inventory)
+        db.delete(db_inventory)
         db.commit()
     except Exception:
         db.rollback()
@@ -239,16 +242,16 @@ def delete_inventory(
         )
 
     return {
-        "id": inventory.id,
+        "id": db_inventory.id,
         "message": "Inventory deleted successfully",
         "inventory": {
-            "product_id": inventory.product_id
+            "product_id": db_inventory.product_id
         }
     }
 
 @app.put("/inventory/{product_id}/deduct")
 def deduct_stock(
-    product_id: str,
+    product_id: UUID,
     quantity: int = Query(gt=0),
     db: Session = Depends(get_db)
 ):
@@ -256,7 +259,7 @@ def deduct_stock(
         result = db.execute(
             update(models.Inventory)
             .where(
-                models.Inventory.product_id == product_id,
+                models.Inventory.product_id == str(product_id),
                 models.Inventory.stock >= quantity
             )
             .values(stock=models.Inventory.stock - quantity)
@@ -271,8 +274,8 @@ def deduct_stock(
 
     if result.rowcount == 0:
         try:
-            inventory = db.query(models.Inventory).filter(
-                models.Inventory.product_id == product_id
+            db_inventory = db.query(models.Inventory).filter(
+                models.Inventory.product_id == str(product_id)
             ).first()
         except Exception:
             raise HTTPException(
@@ -280,7 +283,7 @@ def deduct_stock(
                 detail="Failed to retrieve inventory"
             )
 
-        if not inventory:
+        if not db_inventory:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Inventory not found"
@@ -292,8 +295,8 @@ def deduct_stock(
         )
 
     try:
-        inventory = db.query(models.Inventory).filter(
-            models.Inventory.product_id == product_id
+        db_inventory = db.query(models.Inventory).filter(
+            models.Inventory.product_id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -301,30 +304,30 @@ def deduct_stock(
             detail="Failed to retrieve inventory"
         )
 
-    if not inventory:
+    if not db_inventory:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Inventory not found"
         )
 
     return {
-        "id": inventory.id,
+        "id": db_inventory.id,
         "message": "Stock deducted successfully",
         "inventory": {
-            "product_id": inventory.product_id,
-            "stock": inventory.stock
+            "product_id": db_inventory.product_id,
+            "stock": db_inventory.stock
         }
     }
 
 @app.put("/inventory/{product_id}/restore")
 def restore_stock(
-    product_id: str,
+    product_id: UUID,
     quantity: int = Query(gt=0),
     db: Session = Depends(get_db)
 ):
     try:
-        inventory = db.query(models.Inventory).filter(
-            models.Inventory.product_id == product_id
+        db_inventory = db.query(models.Inventory).filter(
+            models.Inventory.product_id == str(product_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -332,16 +335,16 @@ def restore_stock(
             detail="Failed to retrieve inventory"
         )
 
-    if not inventory:
+    if not db_inventory:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Inventory not found"
         )
 
     try:
-        inventory.stock += quantity
+        db_inventory.stock += quantity
         db.commit()
-        db.refresh(inventory)
+        db.refresh(db_inventory)
     except Exception:
         db.rollback()
         raise HTTPException(
@@ -350,14 +353,16 @@ def restore_stock(
         )
 
     return {
-        "id": inventory.id,
+        "id": db_inventory.id,
         "message": "Stock restored successfully",
         "inventory": {
-            "product_id": inventory.product_id,
-            "stock": inventory.stock
+            "product_id": db_inventory.product_id,
+            "stock": db_inventory.stock
         }
     }
 
 @app.get("/")
 def home():
-    return {"message": "Inventory Service is running!"}
+    return {
+        "message": "Inventory Service is running!"
+    }

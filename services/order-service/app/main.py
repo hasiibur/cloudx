@@ -1,4 +1,4 @@
-# py -m uvicorn app.main:app --reload --app-dir services/order-service --port 8001
+# py -m uvicorn app.main:app --reload --app-dir services/order-service --port 8003
 
 import os
 import httpx
@@ -14,7 +14,7 @@ from app import models
 
 PRODUCT_SERVICE_URL = os.getenv(
     "PRODUCT_SERVICE_URL",
-    "http://127.0.0.1:8000"
+    "http://127.0.0.1:8001"
 )
 
 INVENTORY_SERVICE_URL = os.getenv(
@@ -47,7 +47,6 @@ class OrderStatus(str, Enum):
 
 class OrderUpdate(BaseModel):
     quantity: int = Field(gt=0)
-    status: OrderStatus
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
 def create_order(
@@ -80,6 +79,7 @@ def create_order(
     try:
         product_data = response.json()
         product_price = product_data["product"]["price"]
+        total_price = product_price * order.quantity
     except (ValueError, KeyError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -149,8 +149,6 @@ def create_order(
             detail="Failed to deduct inventory stock"
         )
 
-    total_price = product_price * order.quantity
-
     db_order = models.Order(
         product_id=str(order.product_id),
         quantity=order.quantity,
@@ -201,7 +199,7 @@ def get_all_orders(
     db: Session = Depends(get_db)
 ):
     try:
-        orders = db.query(models.Order).all()
+        db_orders = db.query(models.Order).all()
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -217,18 +215,18 @@ def get_all_orders(
                 "total_price": order.total_price,
                 "status": order.status
             }
-            for order in orders
+            for order in db_orders
         ]
     }
 
 @app.get("/orders/{order_id}")
 def get_order(
-    order_id: str,
+    order_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
-        order = db.query(models.Order).filter(
-            models.Order.id == order_id
+        db_order = db.query(models.Order).filter(
+            models.Order.id == str(order_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -236,31 +234,31 @@ def get_order(
             detail="Failed to retrieve order"
         )
 
-    if not order:
+    if not db_order:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Order not found"
         )
 
     return {
-        "id": order.id,
+        "id": db_order.id,
         "order": {
-            "product_id": order.product_id,
-            "quantity": order.quantity,
-            "total_price": order.total_price,
-            "status": order.status
+            "product_id": db_order.product_id,
+            "quantity": db_order.quantity,
+            "total_price": db_order.total_price,
+            "status": db_order.status
         }
     }
 
 @app.put("/orders/{order_id}")
 def update_order(
-    order_id: str,
+    order_id: UUID,
     order: OrderUpdate,
     db: Session = Depends(get_db)
 ):
     try:
         db_order = db.query(models.Order).filter(
-            models.Order.id == order_id
+            models.Order.id == str(order_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -362,9 +360,9 @@ def update_order(
     try:
         db_order.quantity = order.quantity
         db_order.total_price = product_price * order.quantity
-        db_order.status = order.status
 
         db.commit()
+        db.refresh(db_order)
     except Exception:
         db.rollback()
 
@@ -410,17 +408,23 @@ def update_order(
 
     return {
         "id": db_order.id,
-        "message": "Order updated successfully"
+        "message": "Order updated successfully",
+        "order": {
+            "product_id": db_order.product_id,
+            "quantity": db_order.quantity,
+            "total_price": db_order.total_price,
+            "status": db_order.status
+        }
     }
 
 @app.delete("/orders/{order_id}")
 def delete_order(
-    order_id: str,
+    order_id: UUID,
     db: Session = Depends(get_db)
 ):
     try:
         db_order = db.query(models.Order).filter(
-            models.Order.id == order_id
+            models.Order.id == str(order_id)
         ).first()
     except Exception:
         raise HTTPException(
@@ -486,10 +490,64 @@ def delete_order(
         )
 
     return {
-        "id": order_id,
-        "message": "Order deleted successfully"
+        "id": db_order.id,
+        "message": "Order deleted successfully",
+        "order": {
+            "product_id": db_order.product_id
+        }
+    }
+
+@app.put("/orders/{order_id}/confirm")
+def confirm_order(
+    order_id: UUID,
+    db: Session = Depends(get_db)
+):
+    try:
+        db_order = db.query(models.Order).filter(
+            models.Order.id == str(order_id)
+        ).first()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve order"
+        )
+
+    if not db_order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found"
+        )
+
+    if db_order.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only pending orders can be confirmed"
+        )
+
+    try:
+        db_order.status = "confirmed"
+        db.commit()
+        db.refresh(db_order)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to confirm order"
+        )
+
+    return {
+        "id": db_order.id,
+        "message": "Order confirmed successfully",
+        "order": {
+            "product_id": db_order.product_id,
+            "quantity": db_order.quantity,
+            "total_price": db_order.total_price,
+            "status": db_order.status
+        }
     }
 
 @app.get("/")
 def home():
-    return {"message": "Order Service is running!"}
+    return {
+        "message": "Order Service is running!"
+    }
