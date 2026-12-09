@@ -4,11 +4,10 @@ import os
 import httpx
 
 from uuid import UUID
-from fastapi import FastAPI, Request, Response, HTTPException, status
+from fastapi import FastAPI, Request, Response, HTTPException, status, Query
 # from fastapi.responses import FileResponse
 # from pathlib import Path
 from pydantic import BaseModel, Field, field_validator
-from enum import Enum
 
 PRODUCT_SERVICE_URL = os.getenv(
     "PRODUCT_SERVICE_URL",
@@ -53,21 +52,12 @@ class OrderCreate(BaseModel):
     product_id: UUID
     quantity: int = Field(gt=0)
 
-class OrderStatus(str, Enum):
-    pending = "pending"
-    confirmed = "confirmed"
-
 class OrderUpdate(BaseModel):
     quantity: int = Field(gt=0)
 
 class PaymentCreate(BaseModel):
     order_id: UUID
     simulate_success: bool = True
-
-class PaymentStatus(str, Enum):
-    pending = "pending"
-    successful = "successful"
-    failed = "failed"
 
 app = FastAPI(
     title="CloudX API",
@@ -86,9 +76,11 @@ app = FastAPI(
 async def forward_request(
     request: Request,
     service_url: str,
-    path: str = ""
+    path: str | None = None
 ):
-    url = f"{service_url.rstrip('/')}/{path.lstrip('/')}"
+    target_path = request.url.path if path is None else path
+
+    url = f"{service_url.rstrip('/')}/{target_path.lstrip('/')}"
 
     if request.url.query:
         url += f"?{request.url.query}"
@@ -138,3 +130,223 @@ def home():
     return {
         "message": "CloudX API Gateway is running"
     }
+
+@app.get("/products")
+async def get_all_product(
+    request: Request
+):
+    return await forward_request(
+        request,
+        PRODUCT_SERVICE_URL
+    )
+
+# -------------------------------------------------------------------
+@app.post("/products", status_code=status.HTTP_201_CREATED)
+async def create_product(
+    request: Request,
+    product: Product
+):
+    return await forward_request(
+        request,
+        PRODUCT_SERVICE_URL
+    )
+
+@app.get("/products/{product_id}")
+async def get_product(
+    request: Request,
+    product_id: UUID
+):
+    return await forward_request(
+        request,
+        PRODUCT_SERVICE_URL,
+        f"products/{product_id}"
+    )
+
+@app.put("/products/{product_id}")
+async def update_product(
+    request: Request,
+    product_id: UUID,
+    product: Product
+):
+    return await forward_request(
+        request,
+        PRODUCT_SERVICE_URL,
+        f"products/{product_id}"
+    )
+
+@app.delete("/products/{product_id}")
+async def delete_product(
+    request: Request,
+    product_id: UUID
+):
+    return await forward_request(
+        request,
+        PRODUCT_SERVICE_URL,
+        f"products/{product_id}"
+    )
+# -------------------------------------------------------------------
+@app.get("/inventory")
+async def get_all_inventory(request: Request):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL
+    )
+
+@app.post("/inventory", status_code=status.HTTP_201_CREATED)
+async def create_inventory(
+    request: Request,
+    inventory: InventoryCreate
+):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL
+    )
+
+@app.get("/inventory/{product_id}")
+async def get_inventory(
+    request: Request,
+    product_id: UUID
+):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL,
+        f"inventory/{product_id}"
+    )
+
+@app.put("/inventory/{product_id}")
+async def update_inventory(
+    request: Request,
+    product_id: UUID,
+    inventory: InventoryUpdate
+):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL,
+        f"inventory/{product_id}"
+    )
+
+@app.delete("/inventory/{product_id}")
+async def delete_inventory(
+    request: Request,
+    product_id: UUID
+):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL,
+        f"inventory/{product_id}"
+    )
+
+@app.put("/inventory/{product_id}/deduct")
+async def deduct_inventory(
+    request: Request,
+    product_id: UUID,
+    quantity: int = Query(gt=0)
+):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL,
+        f"inventory/{product_id}/deduct"
+    )
+
+@app.put("/inventory/{product_id}/restore")
+async def restore_inventory(
+    request: Request,
+    product_id: UUID,
+    quantity: int = Query(gt=0)
+):
+    return await forward_request(
+        request,
+        INVENTORY_SERVICE_URL,
+        f"inventory/{product_id}/restore"
+    )
+# -------------------------------------------------------------------
+@app.get("/orders")
+async def get_all_orders(request: Request):
+    return await forward_request(
+        request,
+        ORDER_SERVICE_URL
+    )
+
+@app.post("/orders", status_code=status.HTTP_201_CREATED)
+async def create_order(
+    request: Request,
+    order: OrderCreate
+):
+    return await forward_request(
+        request,
+        ORDER_SERVICE_URL
+    )
+
+@app.get("/orders/{order_id}")
+async def get_order(
+    request: Request,
+    order_id: UUID
+):
+    return await forward_request(
+        request,
+        ORDER_SERVICE_URL,
+        f"orders/{order_id}"
+    )
+
+@app.put("/orders/{order_id}")
+async def update_order(
+    request: Request,
+    order_id: UUID,
+    order: OrderUpdate
+):
+    return await forward_request(
+        request,
+        ORDER_SERVICE_URL,
+        f"orders/{order_id}"
+    )
+
+@app.delete("/orders/{order_id}")
+async def delete_order(
+    request: Request,
+    order_id: UUID
+):
+    return await forward_request(
+        request,
+        ORDER_SERVICE_URL,
+        f"orders/{order_id}"
+    )
+
+@app.put("/orders/{order_id}/confirm")
+async def confirm_order(
+    request: Request,
+    order_id: UUID
+):
+    return await forward_request(
+        request,
+        ORDER_SERVICE_URL,
+        f"orders/{order_id}/confirm"
+    )
+# -------------------------------------------------------------------
+@app.get("/payments")
+async def get_all_payments(request: Request):
+    return await forward_request(
+        request,
+        PAYMENT_SERVICE_URL
+    )
+
+@app.post("/payments", status_code=status.HTTP_201_CREATED)
+async def create_payment(
+    request: Request,
+    payment: PaymentCreate
+):
+    return await forward_request(
+        request,
+        PAYMENT_SERVICE_URL
+    )
+
+@app.get("/payments/{payment_id}")
+async def get_payment(
+    request: Request,
+    payment_id: UUID
+):
+    return await forward_request(
+        request,
+        PAYMENT_SERVICE_URL,
+        f"payments/{payment_id}"
+    )
+# -------------------------------------------------------------------
