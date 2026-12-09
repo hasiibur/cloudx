@@ -5,8 +5,8 @@ import httpx
 
 from uuid import UUID
 from fastapi import FastAPI, Request, Response, HTTPException, status, Query
-# from fastapi.responses import FileResponse
-# from pathlib import Path
+from fastapi.responses import FileResponse
+from pathlib import Path
 from pydantic import BaseModel, Field, field_validator
 
 PRODUCT_SERVICE_URL = os.getenv(
@@ -63,15 +63,15 @@ app = FastAPI(
     title="CloudX API",
     description="API Gateway for CloudX microservices",
     version="1.0.0",
-    # docs_url=None,
-    # redoc_url=None
+    docs_url=None,
+    redoc_url=None
 )
 
-# DOCS_FILE = Path(__file__).resolve().parent / "index.html"
+DOCS_FILE = Path(__file__).resolve().parent / "index.html"
 
-# @app.get("/docs", include_in_schema=False)
-# def custom_docs():
-#     return FileResponse(DOCS_FILE)
+@app.get("/docs", include_in_schema=False)
+def custom_docs():
+    return FileResponse(DOCS_FILE)
 
 async def forward_request(
     request: Request,

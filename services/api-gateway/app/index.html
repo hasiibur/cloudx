@@ -1,11 +1,930 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CloudX API</title>
+    <title>CloudX | API Gateway</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f7f7f7;
+            color: #171717;
+            min-height: 100vh;
+            padding: 28px;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: auto;
+        }
+
+        /* HEADER */
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 22px;
+            margin-bottom: 22px;
+            border-bottom: 1px solid #dedede;
+        }
+
+        .logo {
+            font-size: 27px;
+            font-weight: 700;
+            letter-spacing: -1px;
+        }
+
+        .subtitle {
+            color: #777;
+            font-size: 11px;
+            letter-spacing: 1.2px;
+            margin-top: 5px;
+        }
+
+        .gateway-label {
+            border: 1px solid #ccc;
+            border-radius: 20px;
+            padding: 8px 13px;
+            font-size: 12px;
+        }
+
+        /* TOP SERVICE NAVIGATION */
+
+        .service-navigation {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .service-tab {
+            background: #fff;
+            border: 1px solid #dedede;
+            border-radius: 6px;
+            padding: 13px 16px;
+            cursor: pointer;
+            text-align: left;
+            color: #333;
+            transition: 0.15s;
+        }
+
+        .service-tab:hover {
+            background: #eee;
+        }
+
+        .service-tab.active {
+            background: #171717;
+            color: #fff;
+            border-color: #171717;
+        }
+
+        .service-tab strong {
+            display: block;
+            font-size: 13px;
+        }
+
+        .service-tab span {
+            display: block;
+            font-size: 10px;
+            margin-top: 5px;
+            opacity: 0.7;
+        }
+
+        /* MAIN LAYOUT */
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 230px minmax(350px, 1fr) minmax(350px, 1fr);
+            gap: 18px;
+            align-items: stretch;
+        }
+
+        .panel {
+            background: #fff;
+            border: 1px solid #dedede;
+            border-radius: 10px;
+            padding: 20px;
+            min-width: 0;
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .panel-description {
+            color: #888;
+            font-size: 11px;
+            margin-bottom: 22px;
+        }
+
+        /* ENDPOINTS */
+
+        .endpoint-heading {
+            font-size: 11px;
+            color: #888;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            margin-bottom: 12px;
+        }
+
+        .endpoint-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .endpoint {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 8px;
+            border: 1px solid #eee;
+            border-radius: 5px;
+            background: #fafafa;
+            cursor: pointer;
+            text-align: left;
+            color: #333;
+            font-size: 11px;
+            overflow-wrap: anywhere;
+        }
+
+        .endpoint:hover {
+            background: #eee;
+        }
+
+        .endpoint.active {
+            border-color: #777;
+            background: #eaeaea;
+        }
+
+        .method {
+            min-width: 42px;
+            text-align: center;
+            font-size: 9px;
+            font-weight: 700;
+            padding: 5px 3px;
+            border: 1px solid #bbb;
+            border-radius: 3px;
+            background: white;
+            color: #222;
+        }
+
+        .endpoint-path {
+            line-height: 1.4;
+        }
+
+        /* REQUEST */
+
+        .request-info {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin-bottom: 20px;
+        }
+
+        .selected-method {
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            padding: 7px 11px;
+        }
+
+        .selected-description {
+            font-size: 11px;
+            color: #777;
+        }
+
+        .field {
+            margin-bottom: 19px;
+        }
+
+        label {
+            display: block;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            margin-bottom: 8px;
+            color: #555;
+        }
+
+        input,
+        textarea {
+            width: 100%;
+            border: 1px solid #d8d8d8;
+            border-radius: 5px;
+            padding: 11px;
+            font-family: Consolas, monospace;
+            font-size: 12px;
+            color: #222;
+            background: #fafafa;
+            outline: none;
+        }
+
+        input:focus,
+        textarea:focus {
+            border-color: #555;
+        }
+
+        textarea {
+            min-height: 190px;
+            resize: vertical;
+            line-height: 1.6;
+        }
+
+        .query-hint {
+            font-size: 10px;
+            color: #888;
+            margin-top: 7px;
+        }
+
+        .send-button {
+            width: 100%;
+            background: #171717;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            padding: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .send-button:hover {
+            background: #444;
+        }
+
+        .send-button:disabled {
+            background: #888;
+            cursor: wait;
+        }
+
+        /* RESPONSE */
+
+        .response-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .response-header .panel-title {
+            margin: 0;
+        }
+
+        .status {
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            padding: 7px 10px;
+            font-size: 10px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .status.success {
+            background: #eee;
+            border-color: #888;
+        }
+
+        .status.error {
+            background: #171717;
+            color: #fff;
+            border-color: #171717;
+        }
+
+        .response-section {
+            margin-bottom: 22px;
+        }
+
+        .response-body {
+            min-height: 190px;
+            max-height: 460px;
+            overflow: auto;
+            background: #171717;
+            color: #eee;
+            border-radius: 6px;
+            padding: 15px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font-family: Consolas, monospace;
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        .empty-response {
+            color: #999;
+        }
+
+        .response-meta {
+            color: #888;
+            font-size: 10px;
+            margin-top: 10px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        footer {
+            text-align: center;
+            color: #999;
+            font-size: 10px;
+            padding: 25px 0 5px;
+        }
+
+        /* RESPONSIVE */
+
+        @media (max-width: 1050px) {
+            .dashboard {
+                grid-template-columns: 200px 1fr 1fr;
+                gap: 12px;
+            }
+
+            .panel {
+                padding: 15px;
+            }
+        }
+
+        @media (max-width: 800px) {
+            .dashboard {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .endpoints-panel {
+                grid-column: 1 / -1;
+            }
+
+            .endpoint-list {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 550px) {
+            body {
+                padding: 16px 10px;
+            }
+
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+
+            .endpoints-panel {
+                grid-column: auto;
+            }
+
+            .service-navigation {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .endpoint-list {
+                grid-template-columns: 1fr;
+            }
+
+            header {
+                gap: 10px;
+            }
+        }
+    </style>
 </head>
+
 <body>
-    
+
+<div class="container">
+
+    <header>
+        <div>
+            <div class="logo">CloudX</div>
+            <div class="subtitle">MICROSERVICE API DOCUMENTATION</div>
+        </div>
+
+        <div class="gateway-label">API Gateway</div>
+    </header>
+
+    <!-- TOP SERVICE NAVIGATION -->
+
+    <nav class="service-navigation">
+
+        <button class="service-tab active"
+            data-service="product"
+            onclick="selectService('product')">
+            <strong>Product</strong>
+            <span>Product management</span>
+        </button>
+
+        <button class="service-tab"
+            data-service="inventory"
+            onclick="selectService('inventory')">
+            <strong>Inventory</strong>
+            <span>Stock management</span>
+        </button>
+
+        <button class="service-tab"
+            data-service="order"
+            onclick="selectService('order')">
+            <strong>Order</strong>
+            <span>Order processing</span>
+        </button>
+
+        <button class="service-tab"
+            data-service="payment"
+            onclick="selectService('payment')">
+            <strong>Payment</strong>
+            <span>Payment processing</span>
+        </button>
+
+    </nav>
+
+
+    <!-- THREE COLUMN DASHBOARD -->
+
+    <main class="dashboard">
+
+        <!-- COLUMN 1: ENDPOINTS -->
+
+        <section class="panel endpoints-panel">
+
+            <div class="panel-title">Endpoints</div>
+            <div class="panel-description">
+                Select an endpoint to make a request
+            </div>
+
+            <div class="endpoint-list" id="endpoint-list"></div>
+
+        </section>
+
+
+        <!-- COLUMN 2: REQUEST -->
+
+        <section class="panel">
+
+            <div class="panel-title">Request</div>
+            <div class="panel-description">
+                Configure and send an API request
+            </div>
+
+            <div class="request-info">
+                <span class="selected-method" id="selected-method">--</span>
+
+                <span class="selected-description" id="selected-description">
+                    Select an endpoint
+                </span>
+            </div>
+
+            <div class="field">
+                <label for="request-url">REQUEST URL</label>
+
+                <input
+                    type="text"
+                    id="request-url"
+                    placeholder="Select an endpoint..."
+                >
+            </div>
+
+            <div class="field" id="json-field">
+                <label for="request-body">JSON INPUT</label>
+
+                <textarea
+                    id="request-body"
+                    spellcheck="false"
+                    placeholder="Enter JSON request body..."
+                ></textarea>
+            </div>
+
+            <div class="field hidden" id="query-field">
+                <label for="query-input">QUERY PARAMETERS</label>
+
+                <input
+                    type="text"
+                    id="query-input"
+                    placeholder="quantity=5"
+                >
+
+                <div class="query-hint">
+                    Enter query parameters without the question mark.
+                </div>
+            </div>
+
+            <button
+                class="send-button"
+                id="send-button"
+                onclick="sendRequest()">
+                Send Request
+            </button>
+
+        </section>
+
+
+        <!-- COLUMN 3: RESPONSE -->
+
+        <section class="panel">
+
+            <div class="response-header">
+                <div class="panel-title">Response</div>
+
+                <span class="status" id="response-status">
+                    No response
+                </span>
+            </div>
+
+            <div class="response-section">
+                <label>STATUS CODE</label>
+
+                <div class="response-body"
+                    id="status-details"
+                    style="min-height: 55px; max-height: 90px;">
+                    <span class="empty-response">
+                        Waiting for request...
+                    </span>
+                </div>
+            </div>
+
+            <div class="response-section">
+                <label>RESPONSE BODY</label>
+
+                <pre class="response-body" id="response-body"><span class="empty-response">Your response will appear here...</span></pre>
+            </div>
+
+            <div class="response-meta" id="response-meta">
+                No request sent yet.
+            </div>
+
+        </section>
+
+    </main>
+
+    <footer>
+        CloudX API Gateway &copy; 2026
+    </footer>
+
+</div>
+
+
+<script>
+
+    const BASE_URL = window.location.origin;
+
+    const endpoints = {
+
+        product: [
+            ["GET", "/products", "Get all products"],
+            ["POST", "/products", "Create a product", {
+                name: "Laptop",
+                description: "Test product",
+                price: 1200
+            }],
+            ["GET", "/products/{product_id}", "Get a product"],
+            ["PUT", "/products/{product_id}", "Update a product", {
+                name: "Laptop",
+                description: "Updated product",
+                price: 1300
+            }],
+            ["DELETE", "/products/{product_id}", "Delete a product"]
+        ],
+
+        inventory: [
+            ["GET", "/inventory", "Get all inventory"],
+            ["POST", "/inventory", "Create inventory", {
+                product_id: "YOUR-PRODUCT-UUID",
+                stock: 100
+            }],
+            ["GET", "/inventory/{product_id}", "Get inventory"],
+            ["PUT", "/inventory/{product_id}", "Update stock", {
+                stock: 150
+            }],
+            ["DELETE", "/inventory/{product_id}", "Delete inventory"],
+            ["PUT", "/inventory/{product_id}/deduct", "Deduct stock", null, {
+                quantity: "5"
+            }],
+            ["PUT", "/inventory/{product_id}/restore", "Restore stock", null, {
+                quantity: "5"
+            }]
+        ],
+
+        order: [
+            ["GET", "/orders", "Get all orders"],
+            ["POST", "/orders", "Create an order", {
+                product_id: "YOUR-PRODUCT-UUID",
+                quantity: 2
+            }],
+            ["GET", "/orders/{order_id}", "Get an order"],
+            ["PUT", "/orders/{order_id}", "Update an order", {
+                quantity: 3
+            }],
+            ["DELETE", "/orders/{order_id}", "Delete an order"],
+            ["PUT", "/orders/{order_id}/confirm", "Confirm an order"]
+        ],
+
+        payment: [
+            ["GET", "/payments", "Get all payments"],
+            ["POST", "/payments", "Create a payment", {
+                order_id: "YOUR-ORDER-UUID",
+                simulate_success: true
+            }],
+            ["GET", "/payments/{payment_id}", "Get a payment"]
+        ]
+
+    };
+
+
+    let currentService = "product";
+    let selectedEndpoint = null;
+
+
+    const endpointList = document.getElementById("endpoint-list");
+    const methodElement = document.getElementById("selected-method");
+    const descriptionElement = document.getElementById("selected-description");
+
+    const urlElement = document.getElementById("request-url");
+    const bodyElement = document.getElementById("request-body");
+
+    const jsonField = document.getElementById("json-field");
+    const queryField = document.getElementById("query-field");
+    const queryInput = document.getElementById("query-input");
+
+    const statusElement = document.getElementById("response-status");
+    const statusDetails = document.getElementById("status-details");
+    const responseElement = document.getElementById("response-body");
+    const responseMeta = document.getElementById("response-meta");
+
+    const sendButton = document.getElementById("send-button");
+
+
+    function selectService(service) {
+
+        currentService = service;
+
+        document.querySelectorAll(".service-tab").forEach(tab => {
+            tab.classList.toggle(
+                "active",
+                tab.dataset.service === service
+            );
+        });
+
+        selectedEndpoint = null;
+
+        methodElement.textContent = "--";
+        descriptionElement.textContent = "Select an endpoint";
+
+        urlElement.value = "";
+        bodyElement.value = "";
+        queryInput.value = "";
+
+        jsonField.classList.add("hidden");
+        queryField.classList.add("hidden");
+
+        resetResponse();
+        renderEndpoints();
+
+    }
+
+
+    function renderEndpoints() {
+
+        endpointList.innerHTML = "";
+
+        endpoints[currentService].forEach((endpoint, index) => {
+
+            const [method, path] = endpoint;
+
+            const button = document.createElement("button");
+
+            button.className = "endpoint";
+            button.type = "button";
+
+            const methodBadge = document.createElement("span");
+            methodBadge.className = "method";
+            methodBadge.textContent = method;
+
+            const pathText = document.createElement("span");
+            pathText.className = "endpoint-path";
+            pathText.textContent = path;
+
+            button.append(methodBadge, pathText);
+
+            button.addEventListener("click", () => {
+                selectEndpoint(index);
+            });
+
+            endpointList.appendChild(button);
+
+        });
+
+    }
+
+
+    function selectEndpoint(index) {
+
+        const buttons = endpointList.querySelectorAll(".endpoint");
+
+        buttons.forEach(button => {
+            button.classList.remove("active");
+        });
+
+        buttons[index].classList.add("active");
+
+        selectedEndpoint = endpoints[currentService][index];
+
+        const [method, path, description, body, query] = selectedEndpoint;
+
+        methodElement.textContent = method;
+        descriptionElement.textContent = description;
+
+        urlElement.value = BASE_URL + path;
+
+        const hasBody = body !== null && body !== undefined;
+
+        jsonField.classList.toggle("hidden", !hasBody);
+
+        bodyElement.value = hasBody
+            ? JSON.stringify(body, null, 4)
+            : "";
+
+        const hasQuery = query !== null && query !== undefined;
+
+        queryField.classList.toggle("hidden", !hasQuery);
+
+        queryInput.value = hasQuery
+            ? new URLSearchParams(query).toString()
+            : "";
+
+        resetResponse();
+
+    }
+
+
+    function resetResponse() {
+
+        statusElement.textContent = "No response";
+        statusElement.className = "status";
+
+        statusDetails.innerHTML =
+            '<span class="empty-response">Waiting for request...</span>';
+
+        responseElement.innerHTML =
+            '<span class="empty-response">Your response will appear here...</span>';
+
+        responseMeta.textContent = "No request sent yet.";
+
+    }
+
+
+    async function sendRequest() {
+
+        if (!selectedEndpoint) {
+            alert("Please select an endpoint first.");
+            return;
+        }
+
+        const [method] = selectedEndpoint;
+
+        let url = urlElement.value.trim();
+
+        if (!url) {
+            alert("Please enter a request URL.");
+            return;
+        }
+
+        if (url.includes("{") || url.includes("}")) {
+            alert("Please replace the path placeholders with actual IDs.");
+            return;
+        }
+
+        try {
+            new URL(url);
+        } catch {
+            alert("Please enter a valid URL.");
+            return;
+        }
+
+        const options = {
+            method: method,
+            headers: {}
+        };
+
+        if (["POST", "PUT", "PATCH"].includes(method)) {
+
+            const hasBody = !jsonField.classList.contains("hidden");
+
+            if (hasBody) {
+
+                try {
+                    JSON.parse(bodyElement.value);
+                } catch {
+                    alert("Invalid JSON. Please check your request body.");
+                    return;
+                }
+
+                options.headers["Content-Type"] = "application/json";
+                options.body = bodyElement.value;
+
+            }
+
+        }
+
+        if (!queryField.classList.contains("hidden")) {
+
+            const query = queryInput.value.trim();
+
+            if (query) {
+                const queryParams = new URLSearchParams(query);
+                const parsedUrl = new URL(url);
+
+                queryParams.forEach((value, key) => {
+                    parsedUrl.searchParams.set(key, value);
+                });
+
+                url = parsedUrl.toString();
+            }
+
+        }
+
+        sendButton.disabled = true;
+        sendButton.textContent = "Sending...";
+
+        statusElement.textContent = "Loading...";
+        statusElement.className = "status";
+
+        statusDetails.textContent = "Request in progress...";
+        responseElement.textContent = "Waiting for response...";
+
+        const startTime = performance.now();
+
+        try {
+
+            const response = await fetch(url, options);
+            const responseText = await response.text();
+
+            let formattedBody;
+
+            try {
+                formattedBody = JSON.stringify(
+                    JSON.parse(responseText),
+                    null,
+                    4
+                );
+            } catch {
+                formattedBody = responseText || "Empty response body";
+            }
+
+            statusElement.textContent =
+                response.status >= 200 && response.status < 300
+                    ? "Success"
+                    : "Error";
+
+            statusElement.className =
+                response.ok
+                    ? "status success"
+                    : "status error";
+
+            statusDetails.textContent =
+                `${response.status} ${response.statusText}`;
+
+            responseElement.textContent = formattedBody;
+
+            const duration = Math.round(performance.now() - startTime);
+
+            responseMeta.textContent =
+                `HTTP ${method}  •  ${duration} ms`;
+
+        } catch (error) {
+
+            statusElement.textContent = "Request failed";
+            statusElement.className = "status error";
+
+            statusDetails.textContent = error.message;
+
+            responseElement.textContent =
+                "Could not connect to the API Gateway. Check whether the Gateway and required microservices are running.";
+
+            responseMeta.textContent = "Network error";
+
+        } finally {
+
+            sendButton.disabled = false;
+            sendButton.textContent = "Send Request";
+
+        }
+
+    }
+
+
+    renderEndpoints();
+
+</script>
+
 </body>
 </html>
